@@ -1,4 +1,7 @@
 import time
+
+from openai import api_key
+from clients.openai_client import OpenAIClient
 from sessions.session_manager import SessionManager
 from telegram_bot import TelegramBot
 from config import OPENAI_API_KEY, OPENAI_API_URL, OPENAI_MODEL, TELEGRAM_TOKEN
@@ -31,6 +34,14 @@ def main():
         try:
             bot = TelegramBot(TELEGRAM_TOKEN, manager)
             bot.run()
+            # client = OpenAIClient(
+            #    api_key=OPENAI_API_KEY,
+            #    api_url=OPENAI_API_URL,
+            #    model=OPENAI_MODEL,
+            #    system_prompt="ты бот",
+            # )
+            # for chunk in client.stream("Расскажи про Python"):
+            #    print(5, chunk)
             logger.info("Rebooting in 5 sec...")
             time.sleep(5)
             break

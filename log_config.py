@@ -1,7 +1,6 @@
 import logging
 from pathlib import Path
 
-# Библиотеки, которые печатают длинные traceback при сетевых ошибках
 NOISY_LOGGERS = (
     "telegram",
     "telegram.ext",

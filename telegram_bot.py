@@ -31,6 +31,8 @@ class TelegramBot:
             .build()
         )
 
+        self._network_errors = 0
+
     async def _on_startup(self, application: Application) -> None:
         logger.info("Bot started")
 
@@ -50,8 +52,14 @@ class TelegramBot:
         try:
             await update.message.reply_chat_action(ChatAction.TYPING)
             client = self.session_manager.get(update.effective_user.id)
-            answer = await asyncio.to_thread(client.send, update.message.text)
-            await self._safe_reply(update, answer)
+            # answer = await asyncio.to_thread(client.send, update.message.text)
+            message = await update.message.reply_text("Thinking...")
+            # message = await self._safe_reply(update, answer)
+            text = ""
+            async for chunk in client.stream(update.message.text):
+                text += chunk
+                await message.edit_text(text)
+
         except (TimedOut, NetworkError) as e:
             logger.error("Сетевая ошибка при обработке сообщения: %s", e)
             await self._safe_reply(update, "Проблема с сетью. Попробуйте ещё раз.")
@@ -59,10 +67,16 @@ class TelegramBot:
             logger.exception("Ошибка при обработке сообщения")
             await self._safe_reply(update, "Произошла ошибка. Попробуйте позже.")
 
-    async def on_error(
-        self, update: object, context: ContextTypes.DEFAULT_TYPE
-    ) -> None:
-        logger.error("Необработанная ошибка: %s", context.error)
+    async def on_error(self, update, context):
+        err = context.error
+        if isinstance(err, (NetworkError, TimedOut)):
+            self._network_errors += 1
+            logger.warning("Сетевая ошибка #%s: %s", self._network_errors, err)
+            if self._network_errors >= 5:
+                logger.warning("Слишком много ошибок, перезапускаю polling...")
+                await context.application.stop()
+        else:
+            logger.error("Необработанная ошибка: %s", err)
 
     def run(self) -> None:
         try:

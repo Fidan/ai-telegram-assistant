@@ -1,5 +1,5 @@
 from chat_history import ChatHistory
-import openai
+from openai import AsyncOpenAI
 
 import logging
 
@@ -25,12 +25,44 @@ class OpenAIClient:
             "Initializing OpenAIClient with model %s",
             model,
         )
-        self.client = openai.OpenAI(api_key=api_key, base_url=api_url)
+        self.client = AsyncOpenAI(api_key=api_key, base_url=api_url)
         self.model = model
         self.chat_history = ChatHistory()
         self.system_prompt = system_prompt
 
-    def send(self, prompt: str) -> str:
+    async def stream(self, prompt: str):
+        """Generate AI answer for user question."""
+        logger.info(f"Sending prompt: {prompt}")
+        messages = [{"role": "system", "content": self.system_prompt}]
+
+        for message in self.chat_history.get():
+            messages.append({"role": message.role.value, "content": message.text})
+        messages.append({"role": "user", "content": prompt})
+
+        answer = None
+        try:
+            request = await self.client.chat.completions.create(
+                model=self.model, messages=messages, stream=True
+            )
+            full_answer = ""
+            async for chunk in request:
+                if not chunk.choices:
+                    continue
+                text = chunk.choices[0].delta.content
+                if text:
+                    full_answer += text
+                    yield text
+
+            logger.info(
+                "Response received (%d chars)",
+                len(full_answer),
+            )
+            self.chat_history.save_exchange(prompt, full_answer)
+        except Exception as e:
+            logger.exception(f"Error: {e}")
+            raise
+
+    async def send(self, prompt: str) -> str:
         """Generate AI answer for user question."""
         logger.info(f"Sending prompt: {prompt}")
         messages = [{"role": "system", "content": self.system_prompt}]
